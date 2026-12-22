@@ -58,6 +58,7 @@ struct Option (Printable)
     String key, desc, long_name;
     char short_name;
     bool is_flag;
+    String[] possible_value;
 }
 
 fn sz? Option.to_format(&self, Formatter* formatter) @dynamic
@@ -99,16 +100,18 @@ fn Command* Command.init(&self, Allocator allocator, String desc)
 
  @require long_name != "" || short_name != '\0' : "Cannot long and short all are empty"
 *>
-fn Command* Command.add_option(&self, String key, String long_name = "", String desc = "", char short_name = '\0', bool is_flag = false)
+fn Command* Command.add_option(
+    &self,
+    String key,
+    String long_name = "",
+    String desc = "",
+    char short_name = '\0',
+    bool is_flag = false,
+    String[] possible_value = {}
+)
 {
     self.options.push(
-        {
-            .key = key,
-            .desc = desc,
-            .long_name = long_name,
-            .short_name = short_name,
-            .is_flag = is_flag,
-        }
+        { .key = key, .desc = desc, .long_name = long_name, .short_name = short_name, .is_flag = is_flag, .possible_value = possible_value }
     );
     return self;
 }
@@ -131,6 +134,13 @@ fn Option? find_option_with_long(Command* command, String long_name) @local
         if (option.long_name == long_name) return option;
     }
     return NOT_FOUND~;
+}
+
+excuse NOT_INVALID;
+fn void? set(HashMap{String, String}* map, Option option, String value) @private
+{
+    if (option.possible_value && !array::contains(option.possible_value, value)) return NOT_INVALID~;
+    map.set(option.key, value);
 }
 
 faultdef NOT_E;
@@ -164,13 +174,13 @@ fn ParseResult? Command.parse(&self, Allocator allocator, String[] args) => @poo
             Option option = find_option_with_long(self, name)!;
             if (option.is_flag)
             {
-                map.set(option.key, "");
+                set(&map, option, "")!;
                 continue;
             }
 
             if (value != "")
             {
-                map.set(option.key, value);
+                set(&map, option, value)!;
                 continue;
             }
 
@@ -178,7 +188,7 @@ fn ParseResult? Command.parse(&self, Allocator allocator, String[] args) => @poo
 
             index++;
             value = arguments[index];
-            map.set(option.key, value);
+            set(&map, option, value)!;
         }
         else if (argument.starts_with("-"))
         {
@@ -188,7 +198,7 @@ fn ParseResult? Command.parse(&self, Allocator allocator, String[] args) => @poo
                 Option option = find_option_with_short(self, c)!;
                 if (option.is_flag)
                 {
-                    map.set(option.key, "");
+                    set(&map, option, "")!;
                     continue;
                 }
 
@@ -197,7 +207,7 @@ fn ParseResult? Command.parse(&self, Allocator allocator, String[] args) => @poo
 
                 index++;
                 String value = arguments[index];
-                map.set(option.key, value);
+                set(&map, option, value)!;
             }
         }
         else
@@ -235,6 +245,8 @@ fn void Command.print_options(&self) => @pool()
     }
     foreach (index, item : arr)
     {
-        io::printfn("%s%s  %s", item, ' '.trepeat(max_length - item.len), self.options[index].desc);
+        Option option   = self.options[index];
+        String possible = option.possible_value ? string::tformat(" [possible: %s]", string::tjoin(option.possible_value, ", ")) : "";
+        io::printfn("%s%s  %s%s", item, ' '.trepeat(max_length - item.len), option.desc, possible);
     }
 }

@@ -4,6 +4,7 @@ attrdef @Long(x) = @tag("clip.long", x);
 attrdef @Short(x) = @tag("clip.short", x);
 attrdef @Flag = @tag("clip.flag", null);
 attrdef @Desc(x) = @tag("clip.desc", x);
+attrmacro @ValueEnum = @tag("clip.value_enum", true);
 
 <* @require $start <= $end *>
 macro @_char_in(char $c, char $start, char $end) @private
@@ -141,7 +142,14 @@ macro gen_command(Allocator allocator, String desc, $Type)
 			$desc = $x.get_tag("clip.desc");
 		$endif
 
-		command.add_option($x.name, $long_name, $desc, $short_name, $x.has_tag("clip.flag"));
+        String[] $possible = {};
+        $if $x.has_tag("clip.value_enum") &&& $x.get_tag("clip.value_enum") &&& $x.type.kind == ENUM:
+            $foreach $v : $x.type.values:
+                $possible = $possible +++ @str_replace(@str_snakecase($v.description), "_", "-");
+            $endforeach
+        $endif
+
+		command.add_option($x.name, $long_name, $desc, $short_name, $x.has_tag("clip.flag"), $possible);
 	$endforeach
 	return command;
 }
